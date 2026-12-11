@@ -18,5 +18,5 @@
   "integration_type": "device",
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/gehrausundspiel/Aquael-BT-Home-Assistant/issues",
-  "version": "0.2.3"
+  "version": "0.2.4"
 }
