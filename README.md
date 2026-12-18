@@ -2,8 +2,6 @@
 
 <img src="icon.png" alt="Aquael BT" width="128">
 
-**Development version: v0.1.4**
-
 [English](#english) · [Deutsch](#deutsch)
 
 ---
@@ -12,47 +10,70 @@
 
 ### Overview
 
-Aquael BT is an experimental Home Assistant custom integration for compatible Aquael Bluetooth aquarium devices. It communicates locally over Bluetooth and does not require a cloud connection.
+Aquael BT is an experimental Home Assistant custom integration for Aquael Flow Heater BT and ULTRAMAX BT aquarium devices. It communicates locally over Bluetooth without a cloud connection.
 
-### Current status
-
-Development version with initial support for **Aquael Flow Heater BT**.
-
-- Local passive Bluetooth communication
-- Automatic discovery using the Aquael service-data UUID `0xA0B7`
-- Manual setup with a dropdown of currently visible Bluetooth devices
-- Device addresses are discovered dynamically and are not hard-coded
-- Flow Heater BT identification from Bluetooth advertisement data
-- Water temperature sensor
-- No cloud dependency
-- No device-control commands yet
-- Initial ULTRAMAX BT support with device identification and Bluetooth signal-strength sensor
-
-### Setup
-
-A supported device can be added in two ways:
-
-1. Automatic Home Assistant Bluetooth discovery.
-2. **Settings → Devices & services → Add integration → Aquael BT**, then select a currently visible supported device.
-
-The Bluetooth address is used only as the unique identifier for the selected physical device.
-
-### Reverse-engineered protocol
-
-Observed Flow Heater BT service-data advertisements indicate:
-
-- bytes 0–1: `41 51` (`AQ`)
-- bytes 4–9: Bluetooth device address
-- byte 10: device type (`0x04` observed for Flow Heater BT)
-- bytes 16–17: little-endian temperature in 1/100 °C (working hypothesis)
-
-Example: `24 0A` → `0x0A24` → 2596 → **25.96 °C**.
-
-The decoder applies plausibility checks. Protocol details are based on reverse engineering and may change as additional devices and firmware versions are tested.
+Devices are discovered automatically using Aquael service data (`0xA0B7`) and can also be added manually. Settings can be read from and written to the device over Bluetooth Low Energy GATT.
 
 ### Installation
 
-Install this repository as a custom HACS integration and restart Home Assistant.
+1. Once Aquael BT is listed in the catalog, open **Settings → Marketplace** in Home Assistant (or **HACS** on older versions), search for **Aquael BT**, and install the integration.
+2. Until the catalog listing is available, use [this Marketplace repository link](https://my.home-assistant.io/redirect/marketplace_repository/?owner=gehrausundspiel&repository=Aquael-BT-Home-Assistant&category=integration) or add `https://github.com/gehrausundspiel/Aquael-BT-Home-Assistant` as a custom repository of type **Integration** in Marketplace or HACS, then install it.
+3. Restart Home Assistant.
+
+### Setup
+
+Accept the automatic Bluetooth discovery notification or go to **Settings → Devices & services → Add integration → Aquael BT** and select a currently visible supported device. Its Bluetooth address is used as the unique identifier for that physical device.
+
+### Flow Heater BT entities
+
+| Entity | Home Assistant platform | Device access |
+| --- | --- | --- |
+| Water temperature | Sensor | Read only (advertisements) |
+| Signal strength | Sensor | Read only (advertisements) |
+| Heating | Switch | Read/write: enable or disable heating |
+| Day & Night | Switch | Read/write: enable or disable scheduled mode |
+| Day temperature, night temperature | Number (2) | Read/write: temperature setpoints, 18–32 °C |
+| Heating power | Number | Read/write: power limit, 50–500 W |
+| Mode transition time | Number | Read/write: 0–180 minutes |
+| Sunrise, sunset | Time (2) | Read/write: schedule times |
+
+### ULTRAMAX BT entities
+
+| Entity | Home Assistant platform | Device access |
+| --- | --- | --- |
+| Signal strength | Sensor | Read only (advertisements) |
+| Wave mode raw | Diagnostic sensor | Read only (GATT) |
+| Filtration | Switch | Read/write: enable or disable filtration |
+| Day & Night | Switch | Read/write: enable or disable scheduled mode |
+| Wave mode | Select | Read/write: constant, pulse, sine, or mode 4 |
+| Day flow, day minimum flow, night flow, night minimum flow | Number (4) | Read/write: pump flow setpoints, 50–100% |
+| Wave period | Number | Read/write: 1–60 seconds |
+| Transition time | Number | Read/write: 1–60 minutes |
+| Sunrise, sunset | Time (2) | Read/write: schedule times |
+| Fish feeding | Switch | Read/write: optional feeding mode |
+| Feeding time 1–4 enabled | Switch (4) | Read/write: optional individual schedule enables |
+| Feeding time 1–4 | Time (4) | Read/write: optional feeding schedule times |
+| Flow during feeding | Number | Read/write: optional feeding flow, 0–100% |
+
+Feeding entities require the optional feeding GATT service. They are unavailable on devices without that service.
+
+### Hardware validation
+
+- **Flow Heater BT, firmware 1.3.0 (hardware v10, software 2.4.0):** on December 18, 2026, the night temperature was written from Home Assistant and read back over GATT (24.0 → 24.1 → 24.0 °C). The original value was restored. The heater's heating and scheduling settings have also been compared with the Aquael app. See [Flow Heater protocol and verification notes](docs/FLOW_HEATER_PROTOCOL.md).
+- **ULTRAMAX 2000, firmware 1.7.0 (hardware 1.2.0, software 2.18.0):** on December 18, 2026, the day minimum flow was written from Home Assistant and read back over GATT (50% → 51% → 50%). The original value was restored. Filtration, day/night flow and scheduling, and all four wave modes were also checked against app settings and GATT observations during development. See [ULTRAMAX protocol and verification notes](docs/ULTRAMAX_PROTOCOL.md).
+- **ULTRAMAX 2000, same firmware 1.7.0 (contributor's separate device):** @phaeton82 verified feeding settings by changing them in the Aquael app and reading the GATT characteristics. A feeding-flow write from Home Assistant was confirmed in the app (40% → 45%). See the [feeding protocol notes](docs/ULTRAMAX_PROTOCOL.md).
+
+The December 18 tests used Home Assistant 2026.12.2 with Aquael BT v0.2.4. The recorded physical write results cover the three settings named above. Other controls have varying levels of verification, as detailed in the protocol notes. The entity ranges reflect the implementation.
+
+### Bluetooth connections and polling
+
+The temperature and signal-strength sensors use passive Bluetooth advertisements. To read device settings, one shared GATT coordinator per device establishes an active Bluetooth connection every minute and disconnects after the reads. Changing a writable entity also opens a connection. On ULTRAMAX BT, the separate optional feeding coordinator performs an additional GATT read every minute.
+
+Each active connection occupies a connection slot on the Bluetooth adapter or proxy for its duration. A connectable Bluetooth path with sufficient free slots is required for the control entities. When a regular settings read fails, previously read values can remain visible until a successful refresh.
+
+### Reverse-engineered protocol
+
+Observed Flow Heater BT service data includes the `41 51` (`AQ`) identifier at bytes 0–1, the Bluetooth device address at bytes 4–9, device type `0x04` at byte 10 and temperature at bytes 16–17 (little-endian, hundredths of a degree Celsius). For example, `24 0A` represents 25.96 °C. The decoder applies plausibility checks. The ULTRAMAX BT device type is `0x07`.
 
 ### Disclaimer
 
@@ -64,47 +85,70 @@ This is an independent community project based on reverse engineering. It is not
 
 ### Übersicht
 
-Aquael BT ist eine experimentelle Home-Assistant-Custom-Integration für kompatible Aquael-Bluetooth-Aquariengeräte. Die Kommunikation erfolgt lokal über Bluetooth und benötigt keine Cloud-Verbindung.
+Aquael BT ist eine experimentelle Home-Assistant-Custom-Integration für die Aquael-Aquariengeräte Flow Heater BT und ULTRAMAX BT. Die Kommunikation erfolgt lokal über Bluetooth ohne Cloud-Verbindung.
 
-### Aktueller Stand
-
-Entwicklungsversion mit erster Unterstützung für den **Aquael Flow Heater BT**.
-
-- Lokale passive Bluetooth-Kommunikation
-- Automatische Erkennung über die Aquael-Service-Data-UUID `0xA0B7`
-- Manuelle Einrichtung mit Auswahl aktuell sichtbarer Bluetooth-Geräte
-- Geräteadressen werden dynamisch erkannt und sind nicht fest einprogrammiert
-- Erkennung des Flow Heater BT anhand der Bluetooth-Advertisement-Daten
-- Sensor für die Wassertemperatur
-- Keine Cloud-Abhängigkeit
-- Noch keine Steuerbefehle an die Geräte
-- Erste ULTRAMAX-BT-Unterstützung mit Geräteerkennung und Bluetooth-Signalstärke-Sensor
-
-### Einrichtung
-
-Ein unterstütztes Gerät kann auf zwei Wegen hinzugefügt werden:
-
-1. Automatisch über die Bluetooth-Erkennung von Home Assistant.
-2. **Einstellungen → Geräte & Dienste → Integration hinzufügen → Aquael BT** und anschließend ein aktuell sichtbares unterstütztes Gerät auswählen.
-
-Die Bluetooth-Adresse wird ausschließlich als eindeutige Kennung des ausgewählten physischen Geräts verwendet.
-
-### Reverse Engineering des Protokolls
-
-Beobachtete Service-Data-Advertisements des Flow Heater BT deuten auf folgende Struktur hin:
-
-- Bytes 0–1: `41 51` (`AQ`)
-- Bytes 4–9: Bluetooth-Geräteadresse
-- Byte 10: Gerätetyp (`0x04` beim Flow Heater BT beobachtet)
-- Bytes 16–17: Little-Endian-Temperatur in 1/100 °C (Arbeitshypothese)
-
-Beispiel: `24 0A` → `0x0A24` → 2596 → **25,96 °C**.
-
-Der Decoder führt Plausibilitätsprüfungen durch. Die Protokolldetails basieren auf Reverse Engineering und können sich mit weiteren getesteten Geräten und Firmware-Versionen ändern.
+Geräte werden anhand der Aquael-Service-Data-UUID `0xA0B7` automatisch erkannt und können auch manuell hinzugefügt werden. Einstellungen lassen sich über Bluetooth Low Energy GATT direkt am Gerät lesen und schreiben.
 
 ### Installation
 
-Dieses Repository als benutzerdefinierte HACS-Integration installieren und Home Assistant anschließend neu starten.
+1. Sobald Aquael BT im Katalog gelistet ist, **Einstellungen → Marketplace** in Home Assistant öffnen (bei älteren Versionen **HACS**), nach **Aquael BT** suchen und die Integration installieren.
+2. Bis zur Katalogaufnahme [diesen Marketplace-Repository-Link](https://my.home-assistant.io/redirect/marketplace_repository/?owner=gehrausundspiel&repository=Aquael-BT-Home-Assistant&category=integration) nutzen oder `https://github.com/gehrausundspiel/Aquael-BT-Home-Assistant` als benutzerdefiniertes Repository vom Typ **Integration** in Marketplace oder HACS hinzufügen und installieren.
+3. Home Assistant neu starten.
+
+### Einrichtung
+
+Die automatische Bluetooth-Erkennung bestätigen oder unter **Einstellungen → Geräte & Dienste → Integration hinzufügen → Aquael BT** ein aktuell sichtbares unterstütztes Gerät auswählen. Seine Bluetooth-Adresse dient als eindeutige Kennung des physischen Geräts.
+
+### Flow Heater BT – Entitäten
+
+| Entität | Home-Assistant-Plattform | Gerätezugriff |
+| --- | --- | --- |
+| Wassertemperatur | Sensor | Nur lesen (Advertisements) |
+| Signalstärke | Sensor | Nur lesen (Advertisements) |
+| Heizung | Schalter | Lesen/Schreiben: Heizung ein- oder ausschalten |
+| Tag & Nacht | Schalter | Lesen/Schreiben: Zeitmodus ein- oder ausschalten |
+| Tagestemperatur, Nachttemperatur | Zahl (2) | Lesen/Schreiben: Solltemperaturen, 18–32 °C |
+| Heizleistung | Zahl | Lesen/Schreiben: Leistungsbegrenzung, 50–500 W |
+| Zeit für Moduswechsel | Zahl | Lesen/Schreiben: 0–180 Minuten |
+| Sonnenaufgang, Sonnenuntergang | Zeit (2) | Lesen/Schreiben: Schaltzeiten |
+
+### ULTRAMAX BT – Entitäten
+
+| Entität | Home-Assistant-Plattform | Gerätezugriff |
+| --- | --- | --- |
+| Signalstärke | Sensor | Nur lesen (Advertisements) |
+| Wellenmodus Raw | Diagnosesensor | Nur lesen (GATT) |
+| Filtration | Schalter | Lesen/Schreiben: Filtration ein- oder ausschalten |
+| Tag & Nacht | Schalter | Lesen/Schreiben: Zeitmodus ein- oder ausschalten |
+| Wellenmodus | Auswahl | Lesen/Schreiben: Konstant, Pulswelle, Sinuswelle oder Modus 4 |
+| Tagdurchfluss, Tag Mindestdurchfluss, Nachtdurchfluss, Nacht Mindestdurchfluss | Zahl (4) | Lesen/Schreiben: Pumpen-Sollwerte, 50–100 % |
+| Wellenperiode | Zahl | Lesen/Schreiben: 1–60 Sekunden |
+| Übergangszeit | Zahl | Lesen/Schreiben: 1–60 Minuten |
+| Sonnenaufgang, Sonnenuntergang | Zeit (2) | Lesen/Schreiben: Schaltzeiten |
+| Fütterung | Schalter | Lesen/Schreiben: optionaler Fütterungsmodus |
+| Fütterungszeit 1–4 aktiviert | Schalter (4) | Lesen/Schreiben: optionale einzelne Fütterungszeiten aktivieren |
+| Fütterungszeit 1–4 | Zeit (4) | Lesen/Schreiben: optionale Fütterungszeiten |
+| Durchfluss beim Füttern | Zahl | Lesen/Schreiben: optionaler Fütterungsdurchfluss, 0–100 % |
+
+Die Fütterungsentitäten benötigen den optionalen GATT-Dienst für Fütterung. Bei Geräten ohne diesen Dienst sind sie nicht verfügbar.
+
+### Hardwaretests
+
+- **Flow Heater BT, Firmware 1.3.0 (Hardware v10, Software 2.4.0):** Am 18. Dezember 2026 wurde die Nachttemperatur aus Home Assistant geschrieben und per GATT ausgelesen (24,0 → 24,1 → 24,0 °C). Der Ursprungswert wurde wiederhergestellt. Die Heizungs- und Zeitplaneinstellungen wurden zusätzlich mit der Aquael-App verglichen. Siehe [Flow-Heater-Protokoll und Testnachweise](docs/FLOW_HEATER_PROTOCOL.md).
+- **ULTRAMAX 2000, Firmware 1.7.0 (Hardware 1.2.0, Software 2.18.0):** Am 18. Dezember 2026 wurde der Mindestdurchfluss am Tag aus Home Assistant geschrieben und per GATT ausgelesen (50 % → 51 % → 50 %). Der Ursprungswert wurde wiederhergestellt. Filtration, Tag-/Nachtdurchfluss, Zeitsteuerung und alle vier Wellenmodi wurden zusätzlich bei der Entwicklung anhand der App-Einstellungen und GATT-Daten geprüft. Siehe [ULTRAMAX-Protokoll und Testnachweise](docs/ULTRAMAX_PROTOCOL.md).
+- **ULTRAMAX 2000, ebenfalls Firmware 1.7.0 (separates Gerät des Contributors):** @phaeton82 überprüfte die Fütterungseinstellungen durch Änderungen in der Aquael-App und anschließendes Auslesen der GATT-Characteristics. Eine Änderung des Fütterungsdurchflusses aus Home Assistant wurde in der App bestätigt (40 % → 45 %). Siehe [Fütterungsprotokoll](docs/ULTRAMAX_PROTOCOL.md).
+
+Die Tests am 18. Dezember erfolgten mit Home Assistant 2026.12.2 und Aquael BT v0.2.4. Die dokumentierten physischen Schreibtests umfassen die drei oben genannten Einstellungen. Die übrigen Steuerungsfunktionen wurden unterschiedlich tief geprüft, wie in den Protokollnotizen beschrieben. Die angegebenen Wertebereiche entsprechen der Implementierung.
+
+### Bluetooth-Verbindungen und Abfrageintervall
+
+Wassertemperatur und Signalstärke werden passiv aus Bluetooth-Advertisements gelesen. Für die Geräteeinstellungen öffnet ein gemeinsamer GATT-Koordinator pro Gerät jede Minute eine aktive Bluetooth-Verbindung und trennt sie nach dem Auslesen wieder. Auch Änderungen über steuerbare Entitäten öffnen eine Verbindung. Beim ULTRAMAX BT führt der separate Koordinator für die optionalen Fütterungsfunktionen eine zusätzliche GATT-Abfrage pro Minute durch.
+
+Jede aktive Verbindung belegt für ihre Dauer einen Verbindungsplatz am Bluetooth-Adapter oder -Proxy. Die Steuerungsentitäten benötigen einen verbindungsfähigen Bluetooth-Pfad mit ausreichend freien Verbindungsplätzen. Wenn das regelmäßige Lesen der Einstellungen fehlschlägt, können die zuletzt gelesenen Werte bis zur nächsten erfolgreichen Abfrage sichtbar bleiben.
+
+### Reverse Engineering des Protokolls
+
+Die beobachteten Service-Daten des Flow Heater BT enthalten an Byte 0–1 die Kennung `41 51` (`AQ`), an Byte 4–9 die Bluetooth-Adresse, an Byte 10 den Gerätetyp `0x04` und an Byte 16–17 die Temperatur (Little-Endian, Hundertstel Grad Celsius). Beispiel: `24 0A` entspricht 25,96 °C. Der Decoder prüft die Werte auf Plausibilität. Der Gerätetyp des ULTRAMAX BT ist `0x07`.
 
 ### Hinweis
 

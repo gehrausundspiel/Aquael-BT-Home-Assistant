@@ -1,6 +1,6 @@
 # ULTRAMAX BT – GATT protocol notes
 
-Protocol observations contributed by @phaeton82 in PR #1.
+The following feeding, device information, and additional service observations were contributed by @phaeton82 in PR #1.
 
 Observed on an **ULTRAMAX 2000** (firmware 1.7.0, hardware 1.2.0, software 2.18.0)
 and verified by changing settings in the official Aquael app and re-reading the
@@ -17,6 +17,38 @@ characteristics. All integers are little-endian. Flow values use a raw scale whe
 | 0x2A27 Hardware revision | `1.2.0` |
 | 0x2A28 Software revision | `2.18.0` |
 | 0x2A29 Manufacturer | `AQUAEL Sp. z o.o.` |
+
+## Filtration, flow, waves and day/night settings
+
+The maintainer observed the following settings on a separate physical ULTRAMAX BT during development in October 2026. Its identity was read from the Device Information service on December 18, 2026: model 2000, firmware 1.7.0, hardware 1.2.0 and software 2.18.0. The Aquael app settings and GATT observations confirmed the field mappings below. The characteristic suffix is `-98b5-11ed-a8fc-0242ac120002`.
+
+| Characteristic | Format | Meaning | Example observation |
+| --- | --- | --- | --- |
+| `19b10001` | uint8 | Filtration enabled | `01` (on) |
+| `19b10002` | uint32 | Wave mode | 0 = constant, 1 = pulse, 2 = sine, 3 = mode 4 |
+| `19b10003` | uint32 | Day flow | 3691 (about 90%) |
+| `19b10004` | uint32 | Day minimum flow | 2048 (50%) |
+| `19b10005` | uint32 | Night flow | 2876 (about 70%) |
+| `19b10006` | uint32 | Night minimum flow | 2048 (50%) |
+| `19b10007` | uint32 | Wave period (seconds) | 58 s |
+| `19b20001` | uint8 | Day/night mode enabled | `01` (on) |
+| `19b20002` | uint32 | Sunrise (seconds after midnight) | 32400 (09:00) |
+| `19b20003` | uint32 | Sunset (seconds after midnight) | 77400 (21:30) |
+| `19b20004` | uint32 | Transition duration (seconds) | 1800 (30 min) |
+
+The integration reads the combined settings `19b100ee` (at least 25 bytes) and `19b200ee` (at least 13 bytes). Each block starts with an enable byte and contains the corresponding uint32 values in the order shown above. The integration writes the individual characteristics with GATT write response enabled. Flow is encoded as `round(percent * 4096 / 100)`.
+
+The maintainer confirmed the day/night feature worked on the device after installation. Each of the four wave mode values was verified by selecting the mode in the Aquael app and observing the raw value in Home Assistant. The original development record does not contain a per-command physical HA write/read-back log for the core controls.
+
+### Physical Home Assistant write test (December 18, 2026)
+
+On the maintainer's ULTRAMAX 2000 running firmware 1.7.0, Home Assistant 2026.12.2 with Aquael BT v0.2.4 wrote the day minimum flow number entity while the filter was in constant wave mode. The normal day flow setting remained 80%. Each test value was independently read from the physical device with the integration's read-only GATT diagnostics.
+
+| Characteristic | Before | After HA write | After restoration |
+| --- | --- | --- | --- |
+| `19b10004` | `00 08 00 00` (50%) | `29 08 00 00` (51%) | `00 08 00 00` (50%) |
+
+All exposed writable filtration, scheduling and feeding settings read the same values before and after the test. Individual writes to the other core controls have no separate recorded physical write/read-back test.
 
 ## Fish feeding – service `19b30000-98b5-11ed-a8fc-0242ac120002` (new)
 
