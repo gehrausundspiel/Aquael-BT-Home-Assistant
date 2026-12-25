@@ -79,6 +79,8 @@ Observed Flow Heater BT service data includes the `41 51` (`AQ`) identifier at b
 
 This is an independent community project based on reverse engineering. It is not affiliated with, sponsored by, or endorsed by Aquael.
 
+Aquael does not provide support for this integration. **Use it at your own risk.**
+
 ---
 
 ## Deutsch
@@ -153,3 +155,5 @@ Die beobachteten Service-Daten des Flow Heater BT enthalten an Byte 0–1 die Ke
 ### Hinweis
 
 Dies ist ein unabhängiges Community-Projekt auf Basis von Reverse Engineering. Es besteht keine Verbindung, Partnerschaft oder offizielle Unterstützung durch Aquael.
+
+**Die Nutzung dieser Integration erfolgt auf eigene Gefahr.**
