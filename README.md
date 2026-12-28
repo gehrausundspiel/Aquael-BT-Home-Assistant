@@ -20,6 +20,10 @@ Devices are discovered automatically using Aquael service data (`0xA0B7`) and ca
 2. Until the catalog listing is available, use [this Marketplace repository link](https://my.home-assistant.io/redirect/marketplace_repository/?owner=gehrausundspiel&repository=Aquael-BT-Home-Assistant&category=integration) or add `https://github.com/gehrausundspiel/Aquael-BT-Home-Assistant` as a custom repository of type **Integration** in Marketplace or HACS, then install it.
 3. Restart Home Assistant.
 
+### Versioning
+
+Starting with `2026.12.1`, Aquael BT uses `year.month.release`. The first release each month is numbered 1. Subsequent releases that month increment the last number independently of Home Assistant.
+
 ### Setup
 
 Accept the automatic Bluetooth discovery notification or go to **Settings → Devices & services → Add integration → Aquael BT** and select a currently visible supported device. Its Bluetooth address is used as the unique identifier for that physical device.
@@ -96,6 +100,10 @@ Geräte werden anhand der Aquael-Service-Data-UUID `0xA0B7` automatisch erkannt 
 1. Sobald Aquael BT im Katalog gelistet ist, **Einstellungen → Marketplace** in Home Assistant öffnen (bei älteren Versionen **HACS**), nach **Aquael BT** suchen und die Integration installieren.
 2. Bis zur Katalogaufnahme [diesen Marketplace-Repository-Link](https://my.home-assistant.io/redirect/marketplace_repository/?owner=gehrausundspiel&repository=Aquael-BT-Home-Assistant&category=integration) nutzen oder `https://github.com/gehrausundspiel/Aquael-BT-Home-Assistant` als benutzerdefiniertes Repository vom Typ **Integration** in Marketplace oder HACS hinzufügen und installieren.
 3. Home Assistant neu starten.
+
+### Versionsnummern
+
+Ab `2026.12.1` verwendet Aquael BT das Schema `Jahr.Monat.laufende Nummer`. Die erste Veröffentlichung jedes Monats beginnt bei 1. Mit jeder weiteren Veröffentlichung im selben Monat steigt die letzte Zahl um eins, unabhängig von Home Assistant.
 
 ### Einrichtung
 

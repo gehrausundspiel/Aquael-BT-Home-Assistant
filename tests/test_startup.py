@@ -14,6 +14,9 @@ from homeassistant.exceptions import ConfigEntryNotReady
 from custom_components.aquael_bt import async_setup_entry
 from custom_components.aquael_bt.const import SERVICE_DATA_UUID
 from custom_components.aquael_bt.gatt import async_get_gatt_coordinator
+from custom_components.aquael_bt.parser import (
+    async_find_advertisement as find_advertisement,
+)
 
 INTEGRATION = "custom_components.aquael_bt"
 ADDRESS = "AA:BB:CC:DD:EE:FF"
@@ -28,6 +31,7 @@ def advertisement(device_type=0x07, payload=None):
         payload = bytes(data)
     return SimpleNamespace(
         address=ADDRESS,
+        name=None,
         service_data={SERVICE_DATA_UUID: payload},
         rssi=-60,
     )
@@ -46,12 +50,17 @@ class StartupTests(unittest.IsolatedAsyncioTestCase):
             entry_id="test-aquael",
             async_on_unload=MagicMock(),
         )
+        scanners = patch(
+            f"{INTEGRATION}.parser.async_scanner_devices_by_address", return_value=[]
+        )
+        self.scanner_devices = scanners.start()
+        self.addCleanup(scanners.stop)
 
     async def test_delayed_advertisement_retries_before_loading_platforms(self):
         """A proxy starting late must not leave an entry with missing entities."""
         with (
             patch(
-                f"{INTEGRATION}.async_last_service_info", return_value=None, create=True
+                f"{INTEGRATION}.parser.async_last_service_info", return_value=None
             ),
             patch(f"{INTEGRATION}.PassiveBluetoothProcessorCoordinator") as factory,
         ):
@@ -65,9 +74,8 @@ class StartupTests(unittest.IsolatedAsyncioTestCase):
         # Home Assistant retries the entry once an advertisement has arrived.
         with (
             patch(
-                f"{INTEGRATION}.async_last_service_info",
+                f"{INTEGRATION}.parser.async_last_service_info",
                 return_value=advertisement(),
-                create=True,
             ),
             patch(f"{INTEGRATION}.PassiveBluetoothProcessorCoordinator") as factory,
         ):
@@ -86,9 +94,8 @@ class StartupTests(unittest.IsolatedAsyncioTestCase):
             with (
                 self.subTest(info=info),
                 patch(
-                    f"{INTEGRATION}.async_last_service_info",
+                    f"{INTEGRATION}.parser.async_last_service_info",
                     return_value=info,
-                    create=True,
                 ),
                 patch(f"{INTEGRATION}.PassiveBluetoothProcessorCoordinator"),
                 self.assertRaises(ConfigEntryNotReady),
@@ -96,13 +103,93 @@ class StartupTests(unittest.IsolatedAsyncioTestCase):
                 await async_setup_entry(self.hass, self.entry)
         self.hass.config_entries.async_forward_entry_setups.assert_not_awaited()
 
+    async def test_ultramax_name_cannot_override_invalid_data(self):
+        """Invalid Aquael data from any source blocks name-only identification."""
+        for info in (
+            advertisement(payload=b"AQ"),
+            advertisement(device_type=0xFF),
+            advertisement(payload=b"XX" + bytes(16)),
+        ):
+            info.name = "ULTRAMAX BT"
+            for scanner_only in (False, True):
+                latest = info
+                if scanner_only:
+                    latest = SimpleNamespace(
+                        address=ADDRESS, name=info.name, service_data={}, rssi=-75
+                    )
+                self.scanner_devices.return_value = (
+                    [SimpleNamespace(advertisement=info)] if scanner_only else []
+                )
+                with (
+                    self.subTest(data=info.service_data, scanner_only=scanner_only),
+                    patch(
+                        f"{INTEGRATION}.parser.async_last_service_info",
+                        return_value=latest,
+                    ),
+                    patch(f"{INTEGRATION}.PassiveBluetoothProcessorCoordinator"),
+                ):
+                    with self.assertRaises(ConfigEntryNotReady):
+                        await async_setup_entry(self.hass, self.entry)
+                    coordinator = await async_get_gatt_coordinator(self.hass, self.entry)
+                    self.assertIsNone(coordinator)
+        self.hass.config_entries.async_forward_entry_setups.assert_not_awaited()
+
+    async def test_valid_scanner_data_wins_after_invalid_packet(self):
+        """A damaged packet must not hide valid data from another proxy."""
+        latest = advertisement(payload=b"AQ")
+        latest.name = "ULTRAMAX BT"
+        self.scanner_devices.return_value = [
+            SimpleNamespace(advertisement=latest),
+            SimpleNamespace(advertisement=advertisement(device_type=0x04)),
+        ]
+        with patch(f"{INTEGRATION}.parser.async_last_service_info", return_value=latest):
+            self.assertEqual(find_advertisement(self.hass, ADDRESS).device_type, 0x04)
+
+    async def test_name_only_packet_uses_other_scanner_data(self):
+        """A proxy reporting only the name packet last must not block setup."""
+        name_only = SimpleNamespace(
+            address=ADDRESS, name="ULTRAMAX BT", service_data={}, rssi=-75
+        )
+        self.scanner_devices.return_value = [
+            SimpleNamespace(advertisement=advertisement(device_type=0x04))
+        ]
+        with (
+            patch(
+                f"{INTEGRATION}.parser.async_last_service_info",
+                return_value=name_only,
+            ),
+            patch(f"{INTEGRATION}.PassiveBluetoothProcessorCoordinator"),
+        ):
+            self.assertTrue(await async_setup_entry(self.hass, self.entry))
+            found = find_advertisement(self.hass, ADDRESS)
+        self.assertEqual(found.device_type, 0x04)
+
+    async def test_name_only_ultramax_packet_is_recognized(self):
+        """Without any service data the ULTRAMAX name still identifies it."""
+        name_only = SimpleNamespace(
+            address=ADDRESS, name="ULTRAMAX BT", service_data={}, rssi=-75
+        )
+        with (
+            patch(
+                f"{INTEGRATION}.parser.async_last_service_info",
+                return_value=name_only,
+            ),
+            patch(f"{INTEGRATION}.PassiveBluetoothProcessorCoordinator"),
+        ):
+            self.assertTrue(await async_setup_entry(self.hass, self.entry))
+            with patch(f"{INTEGRATION}.gatt.AquaelGattCoordinator") as factory:
+                factory.return_value.async_refresh = AsyncMock()
+                coordinator = await async_get_gatt_coordinator(self.hass, self.entry)
+                factory.assert_called_once_with(self.hass, ADDRESS, 0x07)
+                self.assertIs(coordinator, factory.return_value)
+                coordinator.async_refresh.assert_awaited_once()
+
     async def test_flow_heater_still_starts(self):
         """The shared setup change must also accept a Flow Heater advertisement."""
         with (
             patch(
-                f"{INTEGRATION}.async_last_service_info",
+                f"{INTEGRATION}.parser.async_last_service_info",
                 return_value=advertisement(device_type=0x04),
-                create=True,
             ),
             patch(f"{INTEGRATION}.PassiveBluetoothProcessorCoordinator"),
         ):
@@ -129,7 +216,7 @@ class StartupTests(unittest.IsolatedAsyncioTestCase):
 
         with (
             patch(
-                f"{INTEGRATION}.gatt.async_last_service_info",
+                f"{INTEGRATION}.parser.async_last_service_info",
                 return_value=advertisement(),
             ),
             patch(
@@ -162,7 +249,7 @@ class StartupTests(unittest.IsolatedAsyncioTestCase):
         coordinator = SimpleNamespace(data=None, async_refresh=AsyncMock())
         with (
             patch(
-                f"{INTEGRATION}.gatt.async_last_service_info",
+                f"{INTEGRATION}.parser.async_last_service_info",
                 return_value=advertisement(),
             ),
             patch(
