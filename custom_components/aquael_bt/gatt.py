@@ -13,7 +13,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .const import DOMAIN
+from .const import DEVICE_TYPE_HYPERMAX, DEVICE_TYPE_ULTRAMAX, DOMAIN, FILTER_MODELS
 from .parser import async_find_advertisement
 
 _LOGGER = logging.getLogger(__name__)
@@ -48,6 +48,14 @@ ULTRAMAX_DAY_NIGHT_SETTINGS_UUID = "19b200ee-98b5-11ed-a8fc-0242ac120002"
 ULTRAMAX_FLOW_SCALE = 4096
 
 
+# Entities use the original ULTRAMAX UUIDs as stable setting identifiers.
+# Both filters share the service index and characteristic number.
+FILTER_PROFILES = {
+    DEVICE_TYPE_ULTRAMAX: ("19b", "-98b5-11ed-a8fc-0242ac120002", 25),
+    DEVICE_TYPE_HYPERMAX: ("b2a", "-341f-435e-a93c-ebf6b117074c", 29),
+}
+
+
 class AquaelGattCoordinator(DataUpdateCoordinator[dict[str, float | int | bool]]):
     """Read actively connected settings of an Aquael device."""
 
@@ -60,6 +68,11 @@ class AquaelGattCoordinator(DataUpdateCoordinator[dict[str, float | int | bool]]
         )
         self.address = address
         self.device_type = device_type
+
+    def filter_uuid(self, setting: str) -> str:
+        """Resolve a shared filter setting for the connected model."""
+        prefix, suffix, _ = FILTER_PROFILES[self.device_type]
+        return prefix + setting[3:8] + suffix
 
     async def _async_connect(self) -> BleakClient:
         """Connect through Home Assistant's recommended retry connector."""
@@ -112,13 +125,13 @@ class AquaelGattCoordinator(DataUpdateCoordinator[dict[str, float | int | bool]]
                         ),
                     }
 
-                if self.device_type == 0x07:
-                    settings_raw = await client.read_gatt_char(ULTRAMAX_SETTINGS_UUID)
+                if self.device_type in FILTER_MODELS:
+                    settings_raw = await client.read_gatt_char(self.filter_uuid(ULTRAMAX_SETTINGS_UUID))
                     day_night_raw = await client.read_gatt_char(
-                        ULTRAMAX_DAY_NIGHT_SETTINGS_UUID
+                        self.filter_uuid(ULTRAMAX_DAY_NIGHT_SETTINGS_UUID)
                     )
-                    if len(settings_raw) < 25 or len(day_night_raw) < 13:
-                        raise ValueError("Unerwartete ULTRAMAX-GATT-Datenlänge")
+                    if len(settings_raw) < FILTER_PROFILES[self.device_type][2] or len(day_night_raw) < 13:
+                        raise ValueError("Unerwartete Filter-GATT-Datenlänge")
 
                     wave_mode_raw = int.from_bytes(settings_raw[1:5], "little")
                     day_flow_raw = int.from_bytes(settings_raw[5:9], "little")
@@ -127,7 +140,7 @@ class AquaelGattCoordinator(DataUpdateCoordinator[dict[str, float | int | bool]]
                     night_min_flow_raw = int.from_bytes(settings_raw[17:21], "little")
                     wave_period_seconds = int.from_bytes(settings_raw[21:25], "little")
 
-                    return {
+                    data = {
                         "filtration": settings_raw[0] != 0,
                         "wave_mode_raw": wave_mode_raw,
                         "day_flow_raw": day_flow_raw,
@@ -145,6 +158,10 @@ class AquaelGattCoordinator(DataUpdateCoordinator[dict[str, float | int | bool]]
                         "transition_seconds": int.from_bytes(day_night_raw[9:13], "little"),
                     }
 
+                    if self.device_type == DEVICE_TYPE_HYPERMAX:
+                        data["current_flow_raw"] = int.from_bytes(settings_raw[25:29], "little")
+                    return data
+
                 raise ValueError(
                     f"Nicht unterstützter Aquael-Gerätetyp: {self.device_type:#x}"
                 )
@@ -160,13 +177,15 @@ class AquaelGattCoordinator(DataUpdateCoordinator[dict[str, float | int | bool]]
 
     async def async_write(self, characteristic: str, payload: bytes) -> None:
         """Write a GATT setting with retry."""
+        # Cache keys below use the shared setting ID, independent of wire UUID.
+        wire_uuid = self.filter_uuid(characteristic) if self.device_type in FILTER_MODELS else characteristic
         last_error: Exception | None = None
         for attempt in range(3):
             try:
                 client = await self._async_connect()
                 try:
                     await client.write_gatt_char(
-                        characteristic, payload, response=True
+                        wire_uuid, payload, response=True
                     )
                 finally:
                     await client.disconnect()

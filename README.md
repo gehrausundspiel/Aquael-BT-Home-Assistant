@@ -10,7 +10,7 @@
 
 ### Overview
 
-Aquael BT is an experimental Home Assistant custom integration for Aquael Flow Heater BT and ULTRAMAX BT aquarium devices. It communicates locally over Bluetooth without a cloud connection.
+Aquael BT is an experimental Home Assistant custom integration for Aquael Flow Heater BT, ULTRAMAX BT and HyperMax 4500 BT aquarium devices. It communicates locally over Bluetooth without a cloud connection.
 
 Devices are discovered automatically using Aquael service data (`0xA0B7`) and can also be added manually. Settings can be read from and written to the device over Bluetooth Low Energy GATT.
 
@@ -40,6 +40,10 @@ Accept the automatic Bluetooth discovery notification or go to **Settings → De
 | Heating power | Number | Read/write: power limit, 50–500 W |
 | Mode transition time | Number | Read/write: 0–180 minutes |
 | Sunrise, sunset | Time (2) | Read/write: schedule times |
+
+### HyperMax 4500 BT (2026.12.2b0)
+
+This beta has not been verified on hardware. It offers the ULTRAMAX filter controls listed below, including feeding. Current flow is a unitless raw reading pending comparison with the Aquael app. See [protocol notes](docs/HYPERMAX_PROTOCOL.md).
 
 ### ULTRAMAX BT entities
 
@@ -71,7 +75,7 @@ The December 18 tests used Home Assistant 2026.12.2 with Aquael BT v0.2.4. The r
 
 ### Bluetooth connections and polling
 
-The temperature and signal-strength sensors use passive Bluetooth advertisements. To read device settings, one shared GATT coordinator per device establishes an active Bluetooth connection every minute and disconnects after the reads. Changing a writable entity also opens a connection. On ULTRAMAX BT, the separate optional feeding coordinator performs an additional GATT read every minute.
+The temperature and signal-strength sensors use passive Bluetooth advertisements. To read device settings, one shared GATT coordinator per device establishes an active Bluetooth connection every minute and disconnects after the reads. Changing a writable entity also opens a connection. On both filters, the separate optional feeding coordinator performs an additional GATT read every minute.
 
 Each active connection occupies a connection slot on the Bluetooth adapter or proxy for its duration. A connectable Bluetooth path with sufficient free slots is required for the control entities. When a regular settings read fails, previously read values can remain visible until a successful refresh.
 
@@ -91,7 +95,7 @@ Aquael does not provide support for this integration. **Use it at your own risk.
 
 ### Übersicht
 
-Aquael BT ist eine experimentelle Home-Assistant-Custom-Integration für die Aquael-Aquariengeräte Flow Heater BT und ULTRAMAX BT. Die Kommunikation erfolgt lokal über Bluetooth ohne Cloud-Verbindung.
+Aquael BT ist eine experimentelle Home-Assistant-Custom-Integration für die Aquael-Aquariengeräte Flow Heater BT, ULTRAMAX BT und HyperMax 4500 BT. Die Kommunikation erfolgt lokal über Bluetooth ohne Cloud-Verbindung.
 
 Geräte werden anhand der Aquael-Service-Data-UUID `0xA0B7` automatisch erkannt und können auch manuell hinzugefügt werden. Einstellungen lassen sich über Bluetooth Low Energy GATT direkt am Gerät lesen und schreiben.
 
@@ -121,6 +125,10 @@ Die automatische Bluetooth-Erkennung bestätigen oder unter **Einstellungen → 
 | Heizleistung | Zahl | Lesen/Schreiben: Leistungsbegrenzung, 50–500 W |
 | Zeit für Moduswechsel | Zahl | Lesen/Schreiben: 0–180 Minuten |
 | Sonnenaufgang, Sonnenuntergang | Zeit (2) | Lesen/Schreiben: Schaltzeiten |
+
+### HyperMax 4500 BT (2026.12.2b0)
+
+Diese Beta wurde noch nicht an echter Hardware geprüft. Sie bietet die unten beschriebenen ULTRAMAX-Steuerungen einschließlich Fütterung. Bis zum Abgleich mit der Aquael-App erscheint der aktuelle Durchfluss als Rohwert ohne Einheit. Siehe [Protokollnotizen](docs/HYPERMAX_PROTOCOL.md).
 
 ### ULTRAMAX BT – Entitäten
 
@@ -152,7 +160,7 @@ Die Tests am 18. Dezember erfolgten mit Home Assistant 2026.12.2 und Aquael BT v
 
 ### Bluetooth-Verbindungen und Abfrageintervall
 
-Wassertemperatur und Signalstärke werden passiv aus Bluetooth-Advertisements gelesen. Für die Geräteeinstellungen öffnet ein gemeinsamer GATT-Koordinator pro Gerät jede Minute eine aktive Bluetooth-Verbindung und trennt sie nach dem Auslesen wieder. Auch Änderungen über steuerbare Entitäten öffnen eine Verbindung. Beim ULTRAMAX BT führt der separate Koordinator für die optionalen Fütterungsfunktionen eine zusätzliche GATT-Abfrage pro Minute durch.
+Wassertemperatur und Signalstärke werden passiv aus Bluetooth-Advertisements gelesen. Für die Geräteeinstellungen öffnet ein gemeinsamer GATT-Koordinator pro Gerät jede Minute eine aktive Bluetooth-Verbindung und trennt sie nach dem Auslesen wieder. Auch Änderungen über steuerbare Entitäten öffnen eine Verbindung. Bei beiden Filtern führt der separate Koordinator für die optionalen Fütterungsfunktionen eine zusätzliche GATT-Abfrage pro Minute durch.
 
 Jede aktive Verbindung belegt für ihre Dauer einen Verbindungsplatz am Bluetooth-Adapter oder -Proxy. Die Steuerungsentitäten benötigen einen verbindungsfähigen Bluetooth-Pfad mit ausreichend freien Verbindungsplätzen. Wenn das regelmäßige Lesen der Einstellungen fehlschlägt, können die zuletzt gelesenen Werte bis zur nächsten erfolgreichen Abfrage sichtbar bleiben.
 

@@ -5,32 +5,19 @@ from __future__ import annotations
 from typing import Any, override
 
 import voluptuous as vol
-
 from homeassistant.components import bluetooth
 from homeassistant.components.bluetooth import BluetoothServiceInfoBleak
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
 from homeassistant.const import CONF_ADDRESS
 
-from .const import (
-    DEVICE_TYPE_FLOW_HEATER,
-    DEVICE_TYPE_ULTRAMAX,
-    DOMAIN,
-    MODEL_FLOW_HEATER,
-    MODEL_ULTRAMAX,
-    SERVICE_DATA_UUID,
-)
+from .const import DOMAIN
+from .parser import parse_advertisement
 
 
 def _device_model(service_info: BluetoothServiceInfoBleak) -> str | None:
-    """Identify a supported Aquael device from its advertisement."""
-    payload = service_info.service_data.get(SERVICE_DATA_UUID)
-    if payload is None or len(payload) < 11 or payload[0:2] != b"AQ":
-        return None
-    if payload[10] == DEVICE_TYPE_FLOW_HEATER:
-        return MODEL_FLOW_HEATER
-    if payload[10] == DEVICE_TYPE_ULTRAMAX:
-        return MODEL_ULTRAMAX
-    return None
+    """Use the same payload validation as entry setup."""
+    parsed = parse_advertisement(service_info)
+    return parsed.model if parsed else None
 
 
 def _title(service_info: BluetoothServiceInfoBleak) -> str:

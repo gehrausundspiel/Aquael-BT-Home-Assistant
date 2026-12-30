@@ -12,10 +12,10 @@ from homeassistant.core import HomeAssistant
 
 from .const import (
     DEVICE_TYPE_FLOW_HEATER,
-    DEVICE_TYPE_ULTRAMAX,
+    FILTER_MODELS,
+    FILTER_NAMES,
     MIN_PAYLOAD_LENGTH,
     MODEL_FLOW_HEATER,
-    MODEL_ULTRAMAX,
     SERVICE_DATA_UUID,
 )
 
@@ -57,8 +57,8 @@ def _parse_service_data(
         temperature = raw_temperature / 100.0
         if not 0.0 <= temperature <= 50.0:
             temperature = None
-    elif device_type == DEVICE_TYPE_ULTRAMAX:
-        model = MODEL_ULTRAMAX
+    elif device_type in FILTER_MODELS:
+        model = FILTER_MODELS[device_type]
         temperature = None
     else:
         return None
@@ -100,12 +100,13 @@ def async_find_advertisement(
     if (
         not has_aquael_data
         and service_info is not None
-        and service_info.name == MODEL_ULTRAMAX
+        and service_info.name in FILTER_NAMES
     ):
+        device_type = FILTER_NAMES[service_info.name]
         return AquaelAdvertisement(
             address=address,
-            device_type=DEVICE_TYPE_ULTRAMAX,
-            model=MODEL_ULTRAMAX,
+            device_type=device_type,
+            model=FILTER_MODELS[device_type],
             rssi=service_info.rssi,
         )
     return None

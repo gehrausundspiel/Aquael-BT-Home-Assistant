@@ -13,7 +13,11 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import EntityCategory, SIGNAL_STRENGTH_DECIBELS_MILLIWATT, UnitOfTemperature
+from homeassistant.const import (
+    SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
+    EntityCategory,
+    UnitOfTemperature,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
@@ -21,10 +25,10 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import (
     DEVICE_TYPE_FLOW_HEATER,
-    DEVICE_TYPE_ULTRAMAX,
+    DEVICE_TYPE_HYPERMAX,
     DOMAIN,
+    FILTER_MODELS,
     MANUFACTURER,
-    MODEL_ULTRAMAX,
 )
 from .gatt import AquaelGattCoordinator, async_get_gatt_coordinator
 from .parser import AquaelAdvertisement
@@ -105,11 +109,14 @@ async def async_setup_entry(
     gatt_coordinator = await async_get_gatt_coordinator(hass, entry)
     if (
         gatt_coordinator is None
-        or gatt_coordinator.device_type != DEVICE_TYPE_ULTRAMAX
+        or gatt_coordinator.device_type not in FILTER_MODELS
     ):
         return
 
-    async_add_entities([AquaelUltramaxWaveModeRawSensor(gatt_coordinator, address)])
+    entities = [AquaelUltramaxWaveModeRawSensor(gatt_coordinator, address)]
+    if gatt_coordinator.device_type == DEVICE_TYPE_HYPERMAX:
+        entities.append(AquaelHyperMaxFlowSensor(gatt_coordinator, address))
+    async_add_entities(entities)
 
 
 class AquaelBluetoothSensorEntity(PassiveBluetoothProcessorEntity, SensorEntity):
@@ -118,20 +125,20 @@ class AquaelBluetoothSensorEntity(PassiveBluetoothProcessorEntity, SensorEntity)
         return self.processor.entity_data.get(self.entity_key)
 
 
-class AquaelUltramaxWaveModeRawSensor(
+class AquaelFilterRawSensor(
     CoordinatorEntity[AquaelGattCoordinator], SensorEntity
 ):
-    """Raw ULTRAMAX wave mode value for protocol reverse engineering."""
+    """Shared filter diagnostics."""
 
     _attr_has_entity_name = True
-    _attr_translation_key = "wave_mode_raw"
+    _attr_translation_key: str
     _attr_entity_category = EntityCategory.DIAGNOSTIC
-    _attr_icon = "mdi:sine-wave"
+
 
     def __init__(self, coordinator: AquaelGattCoordinator, address: str) -> None:
         super().__init__(coordinator)
         self._address = address
-        self._attr_unique_id = f"{address}_wave_mode_raw"
+        self._attr_unique_id = f"{address}_{self._attr_translation_key}"
 
     @property
     def device_info(self) -> DeviceInfo:
@@ -139,15 +146,29 @@ class AquaelUltramaxWaveModeRawSensor(
             connections={("bluetooth", self._address)},
             identifiers={(DOMAIN, self._address)},
             manufacturer=MANUFACTURER,
-            model=MODEL_ULTRAMAX,
-            name=MODEL_ULTRAMAX,
+            model=FILTER_MODELS[self.coordinator.device_type],
+            name=FILTER_MODELS[self.coordinator.device_type],
         )
 
     @property
     def native_value(self) -> int | None:
         if not self.coordinator.data:
             return None
-        return int(self.coordinator.data["wave_mode_raw"])
+        return int(self.coordinator.data[self._attr_translation_key])
+
+
+class AquaelHyperMaxFlowSensor(AquaelFilterRawSensor):
+    """Instantaneous flow with unknown units."""
+
+    _attr_translation_key = "current_flow_raw"
+    _attr_icon = "mdi:waves-arrow-right"
+
+
+class AquaelUltramaxWaveModeRawSensor(AquaelFilterRawSensor):
+    """Raw wave mode and filter settings."""
+
+    _attr_translation_key = "wave_mode_raw"
+    _attr_icon = "mdi:sine-wave"
 
     @property
     def extra_state_attributes(self) -> dict[str, int | float]:

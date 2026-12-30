@@ -1,4 +1,4 @@
-"""Optional ULTRAMAX feeding controls, isolated from the existing settings."""
+"""Optional filter feeding controls, isolated from the existing settings."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity, UpdateFailed
 
-from .const import DEVICE_TYPE_ULTRAMAX, DOMAIN, MANUFACTURER, MODEL_ULTRAMAX
+from .const import DEVICE_TYPE_ULTRAMAX, DOMAIN, FILTER_MODELS, MANUFACTURER
 from .gatt import ULTRAMAX_FLOW_SCALE, AquaelGattCoordinator
 
 FEEDING_ENABLED_UUID = "19b30001-98b5-11ed-a8fc-0242ac120002"
@@ -36,18 +36,18 @@ type FeedingData = dict[str, float | int | bool]
 def parse_ultramax_feeding(raw: bytes) -> FeedingData:
     """Decode the feeding block described in docs/ULTRAMAX_PROTOCOL.md."""
     if len(raw) < 25:
-        raise ValueError("Unexpected ULTRAMAX feeding GATT data length")
+        raise ValueError("Unexpected filter feeding GATT data length")
     result: FeedingData = {"feeding_enabled": raw[0] != 0}
     for index in range(FEEDING_SLOT_COUNT):
         result[f"feeding_time_{index + 1}_enabled"] = raw[1 + index] != 0
         start = 5 + index * 4
         seconds = int.from_bytes(raw[start : start + 4], "little")
         if not 0 <= seconds < 86400:
-            raise ValueError("Invalid ULTRAMAX feeding time")
+            raise ValueError("Invalid filter feeding time")
         result[f"feeding_time_{index + 1}_seconds"] = seconds
     flow = int.from_bytes(raw[21:25], "little")
     if flow > ULTRAMAX_FLOW_SCALE:
-        raise ValueError("Invalid ULTRAMAX feeding flow")
+        raise ValueError("Invalid filter feeding flow")
     result["feeding_flow_raw"] = flow
     result["feeding_flow_percent"] = flow * 100.0 / ULTRAMAX_FLOW_SCALE
     return result
@@ -60,14 +60,14 @@ class AquaelFeedingCoordinator(AquaelGattCoordinator):
     remain untouched. Only the existing Bluetooth connection helper is reused.
     """
 
-    def __init__(self, hass: HomeAssistant, address: str) -> None:
-        super().__init__(hass, address, DEVICE_TYPE_ULTRAMAX)
+    def __init__(self, hass: HomeAssistant, address: str, device_type: int = DEVICE_TYPE_ULTRAMAX) -> None:
+        super().__init__(hass, address, device_type)
         self.name = f"Aquael BT feeding {address}"
         self._io_lock = asyncio.Lock()
 
     async def _async_read(self, client: BleakClient) -> FeedingData:
         return parse_ultramax_feeding(
-            bytes(await client.read_gatt_char(FEEDING_SETTINGS_UUID))
+            bytes(await client.read_gatt_char(self.filter_uuid(FEEDING_SETTINGS_UUID)))
         )
 
     async def _async_update_data(self) -> FeedingData:
@@ -83,7 +83,7 @@ class AquaelFeedingCoordinator(AquaelGattCoordinator):
                 # must not affect the normal filter controls.
                 return {}
             except Exception as err:
-                raise UpdateFailed(f"Unable to read ULTRAMAX feeding: {err}") from err
+                raise UpdateFailed(f"Unable to read filter feeding: {err}") from err
 
     async def _async_set(
         self,
@@ -103,7 +103,7 @@ class AquaelFeedingCoordinator(AquaelGattCoordinator):
                         # in the Aquael app since our last periodic update.
                         data = await self._async_read(client)
                         await client.write_gatt_char(
-                            characteristic, payload(data), response=True
+                            self.filter_uuid(characteristic), payload(data), response=True
                         )
                     finally:
                         await client.disconnect()
@@ -117,7 +117,7 @@ class AquaelFeedingCoordinator(AquaelGattCoordinator):
                 except Exception as err:
                     if attempt == 2:
                         raise UpdateFailed(
-                            f"Unable to write ULTRAMAX feeding after 3 attempts: {err}"
+                            f"Unable to write filter feeding after 3 attempts: {err}"
                         ) from err
                     await asyncio.sleep(2)
 
@@ -166,7 +166,7 @@ class AquaelFeedingCoordinator(AquaelGattCoordinator):
 
 
 async def async_get_feeding_coordinator(
-    hass: HomeAssistant, entry: ConfigEntry
+    hass: HomeAssistant, entry: ConfigEntry, device_type: int
 ) -> AquaelFeedingCoordinator:
     """Share one independent feeding coordinator across its three platforms."""
     domain_data = hass.data.setdefault(DOMAIN, {})
@@ -178,7 +178,7 @@ async def async_get_feeding_coordinator(
         if entry.entry_id in coordinators:
             return coordinators[entry.entry_id]
         assert entry.unique_id is not None
-        coordinator = AquaelFeedingCoordinator(hass, entry.unique_id)
+        coordinator = AquaelFeedingCoordinator(hass, entry.unique_id, device_type)
 
         def cleanup() -> None:
             coordinators.pop(entry.entry_id, None)
@@ -206,8 +206,8 @@ class AquaelFeedingEntity(CoordinatorEntity[AquaelFeedingCoordinator]):
             connections={("bluetooth", self._address)},
             identifiers={(DOMAIN, self._address)},
             manufacturer=MANUFACTURER,
-            model=MODEL_ULTRAMAX,
-            name=MODEL_ULTRAMAX,
+            model=FILTER_MODELS[self.coordinator.device_type],
+            name=FILTER_MODELS[self.coordinator.device_type],
         )
 
     @property
@@ -307,17 +307,17 @@ class AquaelFeedingTime(AquaelFeedingEntity, TimeEntity):
 
 
 async def async_get_feeding_numbers(
-    hass: HomeAssistant, entry: ConfigEntry
+    hass: HomeAssistant, entry: ConfigEntry, device_type: int
 ) -> list[AquaelFeedingFlowNumber]:
-    coordinator = await async_get_feeding_coordinator(hass, entry)
+    coordinator = await async_get_feeding_coordinator(hass, entry, device_type)
     assert entry.unique_id is not None
     return [AquaelFeedingFlowNumber(coordinator, entry.unique_id)]
 
 
 async def async_get_feeding_switches(
-    hass: HomeAssistant, entry: ConfigEntry
+    hass: HomeAssistant, entry: ConfigEntry, device_type: int
 ) -> list[AquaelFeedingSwitch]:
-    coordinator = await async_get_feeding_coordinator(hass, entry)
+    coordinator = await async_get_feeding_coordinator(hass, entry, device_type)
     assert entry.unique_id is not None
     return [
         AquaelFeedingSwitch(coordinator, entry.unique_id),
@@ -329,9 +329,9 @@ async def async_get_feeding_switches(
 
 
 async def async_get_feeding_times(
-    hass: HomeAssistant, entry: ConfigEntry
+    hass: HomeAssistant, entry: ConfigEntry, device_type: int
 ) -> list[AquaelFeedingTime]:
-    coordinator = await async_get_feeding_coordinator(hass, entry)
+    coordinator = await async_get_feeding_coordinator(hass, entry, device_type)
     assert entry.unique_id is not None
     return [
         AquaelFeedingTime(coordinator, entry.unique_id, slot)

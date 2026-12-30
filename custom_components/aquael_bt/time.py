@@ -14,20 +14,19 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import (
     DEVICE_TYPE_FLOW_HEATER,
-    DEVICE_TYPE_ULTRAMAX,
     DOMAIN,
+    FILTER_MODELS,
     MANUFACTURER,
     MODEL_FLOW_HEATER,
-    MODEL_ULTRAMAX,
 )
 from .feeding import async_get_feeding_times
 from .gatt import (
-    AquaelGattCoordinator,
-    async_get_gatt_coordinator,
     FLOW_HEATER_SUNRISE_UUID,
     FLOW_HEATER_SUNSET_UUID,
     ULTRAMAX_SUNRISE_UUID,
     ULTRAMAX_SUNSET_UUID,
+    AquaelGattCoordinator,
+    async_get_gatt_coordinator,
 )
 
 
@@ -54,16 +53,16 @@ async def async_setup_entry(
                 coordinator, address, MODEL_FLOW_HEATER, FLOW_HEATER_SUNSET_UUID
             ),
         ])
-    elif coordinator.device_type == DEVICE_TYPE_ULTRAMAX:
+    elif coordinator.device_type in FILTER_MODELS:
         async_add_entities([
             AquaelSunriseTime(
-                coordinator, address, MODEL_ULTRAMAX, ULTRAMAX_SUNRISE_UUID
+                coordinator, address, FILTER_MODELS[coordinator.device_type], ULTRAMAX_SUNRISE_UUID
             ),
             AquaelSunsetTime(
-                coordinator, address, MODEL_ULTRAMAX, ULTRAMAX_SUNSET_UUID
+                coordinator, address, FILTER_MODELS[coordinator.device_type], ULTRAMAX_SUNSET_UUID
             ),
         ])
-        async_add_entities(await async_get_feeding_times(hass, entry))
+        async_add_entities(await async_get_feeding_times(hass, entry, coordinator.device_type))
 
 
 class AquaelTime(CoordinatorEntity[AquaelGattCoordinator], TimeEntity):

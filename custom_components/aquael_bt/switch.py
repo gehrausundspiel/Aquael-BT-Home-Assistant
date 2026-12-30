@@ -11,20 +11,19 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import (
     DEVICE_TYPE_FLOW_HEATER,
-    DEVICE_TYPE_ULTRAMAX,
     DOMAIN,
+    FILTER_MODELS,
     MANUFACTURER,
     MODEL_FLOW_HEATER,
-    MODEL_ULTRAMAX,
 )
 from .feeding import async_get_feeding_switches
 from .gatt import (
-    AquaelGattCoordinator,
-    async_get_gatt_coordinator,
     FLOW_HEATER_DAY_NIGHT_MODE_UUID,
     FLOW_HEATER_HEATING_UUID,
     ULTRAMAX_DAY_NIGHT_MODE_UUID,
     ULTRAMAX_FILTRATION_UUID,
+    AquaelGattCoordinator,
+    async_get_gatt_coordinator,
 )
 
 
@@ -47,12 +46,12 @@ async def async_setup_entry(
             AquaelFlowHeaterHeatingSwitch(coordinator, address),
             AquaelFlowHeaterDayNightModeSwitch(coordinator, address),
         ])
-    elif coordinator.device_type == DEVICE_TYPE_ULTRAMAX:
+    elif coordinator.device_type in FILTER_MODELS:
         async_add_entities([
             AquaelUltramaxFiltrationSwitch(coordinator, address),
             AquaelUltramaxDayNightModeSwitch(coordinator, address),
         ])
-        async_add_entities(await async_get_feeding_switches(hass, entry))
+        async_add_entities(await async_get_feeding_switches(hass, entry, coordinator.device_type))
 
 
 class AquaelSwitch(CoordinatorEntity[AquaelGattCoordinator], SwitchEntity):
@@ -127,7 +126,7 @@ class AquaelUltramaxFiltrationSwitch(AquaelSwitch):
     _attr_translation_key = "filtration"
 
     def __init__(self, coordinator: AquaelGattCoordinator, address: str) -> None:
-        super().__init__(coordinator, address, MODEL_ULTRAMAX)
+        super().__init__(coordinator, address, FILTER_MODELS[coordinator.device_type])
         self._attr_unique_id = f"{address}_filtration"
 
     @property
@@ -149,7 +148,7 @@ class AquaelUltramaxDayNightModeSwitch(AquaelSwitch):
     _attr_translation_key = "day_night_mode"
 
     def __init__(self, coordinator: AquaelGattCoordinator, address: str) -> None:
-        super().__init__(coordinator, address, MODEL_ULTRAMAX)
+        super().__init__(coordinator, address, FILTER_MODELS[coordinator.device_type])
         self._attr_unique_id = f"{address}_day_night_mode"
 
     @property

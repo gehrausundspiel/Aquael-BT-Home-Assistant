@@ -5,8 +5,8 @@ from __future__ import annotations
 from homeassistant.components.number import NumberDeviceClass, NumberEntity, NumberMode
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
-    EntityCategory,
     PERCENTAGE,
+    EntityCategory,
     UnitOfPower,
     UnitOfTemperature,
     UnitOfTime,
@@ -18,16 +18,13 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import (
     DEVICE_TYPE_FLOW_HEATER,
-    DEVICE_TYPE_ULTRAMAX,
     DOMAIN,
+    FILTER_MODELS,
     MANUFACTURER,
     MODEL_FLOW_HEATER,
-    MODEL_ULTRAMAX,
 )
 from .feeding import async_get_feeding_numbers
 from .gatt import (
-    AquaelGattCoordinator,
-    async_get_gatt_coordinator,
     FLOW_HEATER_NIGHT_TARGET_UUID,
     FLOW_HEATER_POWER_UUID,
     FLOW_HEATER_TARGET_UUID,
@@ -39,6 +36,8 @@ from .gatt import (
     ULTRAMAX_NIGHT_MIN_FLOW_UUID,
     ULTRAMAX_TRANSITION_UUID,
     ULTRAMAX_WAVE_PERIOD_UUID,
+    AquaelGattCoordinator,
+    async_get_gatt_coordinator,
 )
 
 
@@ -63,7 +62,7 @@ async def async_setup_entry(
             AquaelHeatingPowerNumber(coordinator, address),
             AquaelFlowHeaterTransitionTimeNumber(coordinator, address),
         ])
-    elif coordinator.device_type == DEVICE_TYPE_ULTRAMAX:
+    elif coordinator.device_type in FILTER_MODELS:
         async_add_entities([
             AquaelUltramaxDayFlowNumber(coordinator, address),
             AquaelUltramaxDayMinFlowNumber(coordinator, address),
@@ -72,7 +71,7 @@ async def async_setup_entry(
             AquaelUltramaxWavePeriodNumber(coordinator, address),
             AquaelUltramaxTransitionTimeNumber(coordinator, address),
         ])
-        async_add_entities(await async_get_feeding_numbers(hass, entry))
+        async_add_entities(await async_get_feeding_numbers(hass, entry, coordinator.device_type))
 
 
 class AquaelNumberEntity(CoordinatorEntity[AquaelGattCoordinator], NumberEntity):
@@ -218,7 +217,7 @@ class AquaelUltramaxDayFlowNumber(AquaelUltramaxFlowBase):
     characteristic = ULTRAMAX_DAY_FLOW_UUID
 
     def __init__(self, coordinator: AquaelGattCoordinator, address: str) -> None:
-        super().__init__(coordinator, address, MODEL_ULTRAMAX)
+        super().__init__(coordinator, address, FILTER_MODELS[coordinator.device_type])
         self._attr_unique_id = f"{address}_flow"
 
 
@@ -228,7 +227,7 @@ class AquaelUltramaxDayMinFlowNumber(AquaelUltramaxFlowBase):
     characteristic = ULTRAMAX_DAY_MIN_FLOW_UUID
 
     def __init__(self, coordinator: AquaelGattCoordinator, address: str) -> None:
-        super().__init__(coordinator, address, MODEL_ULTRAMAX)
+        super().__init__(coordinator, address, FILTER_MODELS[coordinator.device_type])
         self._attr_unique_id = f"{address}_day_min_flow"
 
 
@@ -238,7 +237,7 @@ class AquaelUltramaxNightFlowNumber(AquaelUltramaxFlowBase):
     characteristic = ULTRAMAX_NIGHT_FLOW_UUID
 
     def __init__(self, coordinator: AquaelGattCoordinator, address: str) -> None:
-        super().__init__(coordinator, address, MODEL_ULTRAMAX)
+        super().__init__(coordinator, address, FILTER_MODELS[coordinator.device_type])
         self._attr_unique_id = f"{address}_night_flow"
 
 
@@ -248,7 +247,7 @@ class AquaelUltramaxNightMinFlowNumber(AquaelUltramaxFlowBase):
     characteristic = ULTRAMAX_NIGHT_MIN_FLOW_UUID
 
     def __init__(self, coordinator: AquaelGattCoordinator, address: str) -> None:
-        super().__init__(coordinator, address, MODEL_ULTRAMAX)
+        super().__init__(coordinator, address, FILTER_MODELS[coordinator.device_type])
         self._attr_unique_id = f"{address}_night_min_flow"
 
 
@@ -262,7 +261,7 @@ class AquaelUltramaxWavePeriodNumber(AquaelNumberEntity):
     _attr_mode = NumberMode.SLIDER
 
     def __init__(self, coordinator: AquaelGattCoordinator, address: str) -> None:
-        super().__init__(coordinator, address, MODEL_ULTRAMAX)
+        super().__init__(coordinator, address, FILTER_MODELS[coordinator.device_type])
         self._attr_unique_id = f"{address}_wave_period"
 
     @property
@@ -287,7 +286,7 @@ class AquaelUltramaxTransitionTimeNumber(AquaelNumberEntity):
     _attr_mode = NumberMode.BOX
 
     def __init__(self, coordinator: AquaelGattCoordinator, address: str) -> None:
-        super().__init__(coordinator, address, MODEL_ULTRAMAX)
+        super().__init__(coordinator, address, FILTER_MODELS[coordinator.device_type])
         self._attr_unique_id = f"{address}_transition_time"
 
     @property

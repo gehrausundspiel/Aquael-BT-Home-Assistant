@@ -10,8 +10,12 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DEVICE_TYPE_ULTRAMAX, DOMAIN, MANUFACTURER, MODEL_ULTRAMAX
-from .gatt import AquaelGattCoordinator, ULTRAMAX_WAVE_MODE_UUID, async_get_gatt_coordinator
+from .const import DOMAIN, FILTER_MODELS, MANUFACTURER
+from .gatt import (
+    ULTRAMAX_WAVE_MODE_UUID,
+    AquaelGattCoordinator,
+    async_get_gatt_coordinator,
+)
 
 WAVE_MODES: dict[str, int] = {
     "Konstant": 0,
@@ -32,7 +36,7 @@ async def async_setup_entry(
         return
 
     coordinator = await async_get_gatt_coordinator(hass, entry)
-    if coordinator is None or coordinator.device_type != DEVICE_TYPE_ULTRAMAX:
+    if coordinator is None or coordinator.device_type not in FILTER_MODELS:
         return
 
     async_add_entities([AquaelUltramaxWaveModeSelect(coordinator, address)])
@@ -59,8 +63,8 @@ class AquaelUltramaxWaveModeSelect(
             connections={("bluetooth", self._address)},
             identifiers={(DOMAIN, self._address)},
             manufacturer=MANUFACTURER,
-            model=MODEL_ULTRAMAX,
-            name=MODEL_ULTRAMAX,
+            model=FILTER_MODELS[self.coordinator.device_type],
+            name=FILTER_MODELS[self.coordinator.device_type],
         )
 
     @property

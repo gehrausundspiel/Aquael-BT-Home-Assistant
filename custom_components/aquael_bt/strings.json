@@ -18,6 +18,7 @@
     "sensor": {
       "water_temperature": {"name": "Water temperature"},
       "signal_strength": {"name": "Signal strength"},
+      "current_flow_raw": {"name": "Current flow (raw)"},
       "wave_mode_raw": {"name": "Wave mode raw"}
     },
     "number": {
